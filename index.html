@@ -225,8 +225,10 @@ const choice=read();if(choice==='accepted'||choice==='declined'){update(choice)}
 function updateJornayaTestStatus(){
  const status=document.getElementById('jornayaTestStatus');
  if(!status)return;
- const token=document.querySelector('[name="leadid_token"]')?.value?.trim();
- status.textContent=token?'Jornaya token detected (not validated). No lead sent.':'Jornaya token not detected. No lead sent.';
+ const lid=window.LeadiD;
+ let valid=false;
+ try { valid=typeof lid?.token==='string' && lid.token.trim().length>0 && typeof lid.hasValidToken==='function' && lid.hasValidToken()===true; } catch(e) { valid=false; }
+ status.textContent=valid?'Jornaya token detected and internally validated. No lead sent.':'Jornaya valid token not detected. No lead sent.';
 }
 </script>
 <!-- CONTROLLED TEST DRAFT: recording disabled until explicit tester activation. Not for public deployment. -->

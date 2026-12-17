@@ -1,29 +1,145 @@
+const DEV_URL = "https://ingest.westcaplending.com";
+const DEV_CAMPAIGN = "200265";
+
+function respond(data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
   const configuration = {
     apiKeyConfigured: Boolean(env.LID_API_KEY?.trim()),
-    developmentUrlCorrect:
-      env.LID_BASE_URL === "https://ingest.westcaplending.com",
-    campaignIdCorrect:
-      env.LID_CAMPAIGN_ID === "200265"
+    developmentUrlCorrect: env.LID_BASE_URL === DEV_URL,
+    campaignIdCorrect: env.LID_CAMPAIGN_ID === DEV_CAMPAIGN
   };
 
   const ready = Object.values(configuration).every(Boolean);
+  const enabled = env.LID_SUBMISSION_ENABLED === "true";
 
-  return new Response(
-    JSON.stringify({
+  if (request.method === "GET") {
+    return respond({
       status: ready ? "ready" : "configuration_incomplete",
       mode: "development",
-      submissionEnabled: false,
+      submissionEnabled: ready && enabled,
       configuration
-    }, null, 2),
-    {
-      status: ready ? 200 : 503,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store"
-      }
-    }
+    }, ready ? 200 : 503);
+  }
+
+  if (request.method !== "POST") {
+    return respond({ error: "Method not allowed" }, 405);
+  }
+
+  if (!ready) {
+    return respond({ error: "Configuration incomplete" }, 503);
+  }
+
+  if (request.headers.get("Origin") !== new URL(request.url).origin) {
+    return respond({ error: "Origin not allowed" }, 403);
+  }
+
+  if (!request.headers.get("Content-Type")?.includes("application/json")) {
+    return respond({ error: "JSON required" }, 415);
+  }
+
+  let data;
+
+  try {
+    data = await request.json();
+  } catch {
+    return respond({ error: "Invalid JSON" }, 400);
+  }
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return respond({ error: "Invalid lead data" }, 400);
+  }
+
+  const clean = value =>
+    typeof value === "string" ? value.trim() : "";
+
+  const payload = {
+    FirstName: clean(data.FirstName),
+    LastName: clean(data.LastName),
+    Email: clean(data.Email),
+    Phone: clean(data.Phone),
+    JornayaID: clean(data.JornayaID)
+  };
+
+  const missing = Object.keys(payload).filter(
+    key => !payload[key]
   );
+
+  if (missing.length) {
+    return respond({
+      error: "Required fields missing",
+      fields: missing
+    }, 400);
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.Email)) {
+    return respond({ error: "Invalid email" }, 400);
+  }
+
+  const phoneDigits = payload.Phone.replace(/\D/g, "");
+
+  if (!/^(1)?\d{10}$/.test(phoneDigits)) {
+    return respond({ error: "Invalid phone number" }, 400);
+  }
+
+  if (!enabled) {
+    return respond({
+      status: "validation_passed",
+      submitted: false,
+      submissionEnabled: false,
+      fields: Object.keys(payload)
+    });
+  }
+
+  const endpoint =
+    `${DEV_URL}/api/Leads/${DEV_CAMPAIGN}/JSON`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 35000);
+
+  try {
+    const result = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "API-Key": env.LID_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+      redirect: "error"
+    });
+
+    const responseText = await result.text();
+
+    const accepted =
+      result.status === 200 &&
+      responseText.trim() === "Lead Posted";
+
+    return respond({
+      status: accepted ? "accepted_by_lid" : "lid_not_confirmed",
+      submitted: accepted,
+      lidStatus: result.status,
+      deliveryVerified: false
+    }, accepted ? 200 : 502);
+
+  } catch {
+    return respond({
+      status: "submission_unconfirmed",
+      submitted: null,
+      message: "Check with LID before retrying."
+    }, 502);
+
+  } finally {
+    clearTimeout(timeout);
+  }
 }

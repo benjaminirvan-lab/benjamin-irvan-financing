@@ -116,7 +116,7 @@ export async function onRequest(context) {
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
-      redirect: "error"
+      redirect: "manual"
     });
 
     const responseText = await result.text();

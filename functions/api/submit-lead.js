@@ -132,7 +132,14 @@ export async function onRequest(context) {
       deliveryVerified: false
     }, accepted ? 200 : 502);
 
-  } catch {
+  }catch (error) {
+    console.error("LID outbound request failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      timedOut: controller.signal.aborted,
+      endpoint: endpoint,
+      timestamp: new Date().toISOString()
+    });
+
     return respond({
       status: "submission_unconfirmed",
       submitted: null,

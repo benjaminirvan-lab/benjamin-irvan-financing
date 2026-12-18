@@ -120,7 +120,18 @@ export async function onRequest(context) {
     });
 
     const responseText = await result.text();
+if (result.status !== 200) {
+  const reason = responseText.trim();
 
+  console.warn("LID submission rejected", {
+    httpStatus: result.status,
+    reason: reason === "Lead Rejected: Missing Jornaya token and TrustedForm ID."
+      ? reason
+      : "Other LID rejection",
+    cfRay: result.headers.get("CF-Ray"),
+    timestamp: new Date().toISOString()
+  });
+}
     const accepted =
       result.status === 200 &&
       responseText.trim() === "Lead Posted";

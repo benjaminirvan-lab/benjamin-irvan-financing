@@ -68,7 +68,7 @@ export async function onRequest(context) {
     LastName: clean(data.LastName),
     Email: clean(data.Email),
     Phone: clean(data.Phone),
-    JornayaID: clean(data.JornayaID)
+   leadid_token: clean(data.JornayaID)
   };
 
   const missing = Object.keys(payload).filter(

@@ -68,7 +68,7 @@ export async function onRequest(context) {
     LastName: clean(data.LastName),
     Email: clean(data.Email),
     Phone: clean(data.Phone),
-   leadid_token: clean(data.JornayaID)
+    JornayaID: clean(data.JornayaID)
   };
 
   const missing = Object.keys(payload).filter(
@@ -92,18 +92,31 @@ export async function onRequest(context) {
     return respond({ error: "Invalid phone number" }, 400);
   }
 
-  if (!enabled) {
+  if (!/^Integration$/.test(payload.FirstName) ||
+      !/^Kvp[a-f0-9]{8}$/i.test(payload.LastName) ||
+      payload.Email.toLowerCase() !== `lid-${payload.LastName.toLowerCase()}@example.com` ||
+      !/^20255501\d{2}$/.test(phoneDigits)) {
+    return respond({ error: "Synthetic test contact required" }, 400);
+  }
+
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(payload.JornayaID)) {
+    return respond({ error: "Invalid consent token format" }, 400);
+  }
+
+  if (!enabled || data.dryRun !== false) {
     return respond({
       status: "validation_passed",
       submitted: false,
-      submissionEnabled: false,
+      submissionEnabled: enabled,
       fields: Object.keys(payload)
     });
   }
 
   const endpoint =
-    `${DEV_URL}/api/Leads/${DEV_CAMPAIGN}/JSON`;
+    `${DEV_URL}/api/Leads/${DEV_CAMPAIGN}/KVP`;
 
+  const testId = payload.LastName;
+  console.info("LID KVP test started", { testId, consentPresent: true, timestamp: new Date().toISOString() });
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 35000);
 
@@ -112,9 +125,9 @@ export async function onRequest(context) {
       method: "POST",
       headers: {
         "API-Key": env.LID_API_KEY,
-        "Content-Type": "application/json"
+        "Content-Type": "application/x-www-form-urlencoded"
       },
-      body: JSON.stringify(payload),
+      body: new URLSearchParams(payload).toString(),
       signal: controller.signal,
       redirect: "manual"
     });
@@ -124,6 +137,7 @@ if (result.status !== 200) {
   const reason = responseText.trim();
 
   console.warn("LID submission rejected", {
+    testId,
     httpStatus: result.status,
     reason: reason === "Lead Rejected: Missing Jornaya token and TrustedForm ID."
       ? reason
@@ -136,7 +150,9 @@ if (result.status !== 200) {
       result.status === 200 &&
       responseText.trim() === "Lead Posted";
 
+    if (accepted) console.info("LID KVP test queued", { testId, timestamp: new Date().toISOString() });
     return respond({
+      testId,
       status: accepted ? "accepted_by_lid" : "lid_not_confirmed",
       submitted: accepted,
       lidStatus: result.status,
@@ -147,7 +163,7 @@ if (result.status !== 200) {
     console.error("LID outbound request failed", {
       errorName: error instanceof Error ? error.name : "UnknownError",
       timedOut: controller.signal.aborted,
-      endpoint: endpoint,
+      testId,
       timestamp: new Date().toISOString()
     });
 

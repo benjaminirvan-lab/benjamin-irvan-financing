@@ -33,8 +33,11 @@ const result = await fetch(endpoint, {
   signal: controller.signal
     });
 
-    return respond({
-      diagnostic: "lid_connectivity",
+const responseText = await result.text();
+
+return respond({
+  responseBody: responseText.slice(0, 1000),
+  diagnostic: "lid_connectivity",
       connectionSuccessful: true,
       httpStatus: result.status,
       redirectDetected: result.status >= 300 &&

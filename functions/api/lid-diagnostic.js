@@ -10,7 +10,7 @@ export async function onRequest(context) {
       }
     });
 
-  if (request.method !== "GET") {
+  if (request.method !== "POST") {
     return respond({ error: "Method not allowed" }, 405);
   }
 
@@ -22,11 +22,13 @@ export async function onRequest(context) {
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-  const result = await fetch(endpoint, {
-  method: "GET",
+const result = await fetch(endpoint, {
+  method: "POST",
   headers: {
-    "API-Key": env.LID_API_KEY
+    "API-Key": env.LID_API_KEY,
+    "Content-Type": "application/json"
   },
+  body: "{}",
   redirect: "manual",
   signal: controller.signal
     });

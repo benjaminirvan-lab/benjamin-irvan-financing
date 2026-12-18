@@ -1,5 +1,5 @@
 export async function onRequest(context) {
-  const { request } = context;
+  const { request, env } = context;
 
   const respond = (data, status = 200) =>
     new Response(JSON.stringify(data, null, 2), {
@@ -22,10 +22,13 @@ export async function onRequest(context) {
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const result = await fetch(endpoint, {
-      method: "GET",
-      redirect: "manual",
-      signal: controller.signal
+  const result = await fetch(endpoint, {
+  method: "GET",
+  headers: {
+    "API-Key": env.LID_API_KEY
+  },
+  redirect: "manual",
+  signal: controller.signal
     });
 
     return respond({
